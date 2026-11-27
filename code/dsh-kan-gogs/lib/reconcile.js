@@ -103,6 +103,7 @@ export function reconcile(todolist, repos, now) {
 				name: task.name,
 				owner: task.owner,
 				status: task.status,
+				startDate: task.startDate,
 				doneDate: task.doneDate,
 				note: task.note,
 				line: task.line,

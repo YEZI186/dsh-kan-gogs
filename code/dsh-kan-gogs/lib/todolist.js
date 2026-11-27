@@ -102,6 +102,7 @@ export function parseTodolist(text, filePath) {
 			owner: cleanCell(row["负责人"] || ""),
 			status: normalizeStatus(row["状态"]),
 			statusRaw: cleanCell(row["状态"] || ""),
+			startDate: cleanCell(row["开始日期"] || ""),
 			doneDate: cleanCell(row["完成日期"] || ""),
 			note,
 			links: extractLinks(note),
@@ -257,6 +258,7 @@ function buildTaskUpdate(text, payload) {
 	const next = {
 		status: target.status,
 		owner: target.owner,
+		startDate: target.startDate,
 		doneDate: target.doneDate,
 		note: target.note,
 	};
@@ -267,6 +269,12 @@ function buildTaskUpdate(text, payload) {
 		next.status = status;
 	}
 	if (patch.owner !== undefined) next.owner = assertCellText("负责人", patch.owner, 40);
+	if (patch.startDate !== undefined) {
+		const value = String(patch.startDate).trim();
+		if (value !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("开始日期格式应为 YYYY-MM-DD");
+		if (value !== "" && Number.isNaN(Date.parse(value))) throw new Error("开始日期不是有效日期");
+		next.startDate = value;
+	}
 	if (patch.doneDate !== undefined) {
 		const value = String(patch.doneDate).trim();
 		if (value !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("完成日期格式应为 YYYY-MM-DD");
@@ -274,6 +282,10 @@ function buildTaskUpdate(text, payload) {
 		next.doneDate = value;
 	}
 	if (patch.note !== undefined) next.note = assertCellText("说明", patch.note, 4000);
+	// 开始日期晚于完成日期时只提示不拦：历史上补填开始日期很常见，拦下来会让人无法保存。
+	if (next.startDate !== "" && next.doneDate !== "" && next.startDate > next.doneDate) {
+		warnings.push("开始日期晚于完成日期，请核对后确认");
+	}
 	if (next.status === "已完成" && next.doneDate === "") {
 		next.doneDate = todayLocal();
 		warnings.push("状态改为已完成后，完成日期已按今天填写");
@@ -282,6 +294,7 @@ function buildTaskUpdate(text, payload) {
 	const fields = [
 		["状态", next.status],
 		["负责人", next.owner],
+		["开始日期", next.startDate],
 		["完成日期", next.doneDate],
 		["说明", next.note],
 	];
@@ -291,8 +304,9 @@ function buildTaskUpdate(text, payload) {
 		// 只动用户点名的字段；没点名的列保留文件原样（含加粗、链接、<br>）
 		const provided = title === "状态" ? patch.status !== undefined
 			: title === "负责人" ? patch.owner !== undefined
-				: title === "完成日期" ? patch.doneDate !== undefined
-					: patch.note !== undefined;
+				: title === "开始日期" ? patch.startDate !== undefined
+					: title === "完成日期" ? patch.doneDate !== undefined
+						: patch.note !== undefined;
 		if (provided) cells[offset + column] = value === "" ? " " : " " + value + " ";
 	}
 	const newLine = cells.join("|");
@@ -306,6 +320,7 @@ function buildTaskUpdate(text, payload) {
 		old: {
 			status: target.status,
 			owner: target.owner,
+			startDate: target.startDate,
 			doneDate: target.doneDate,
 			note: target.note,
 			line: oldLine,
@@ -313,6 +328,7 @@ function buildTaskUpdate(text, payload) {
 		next: {
 			status: next.status,
 			owner: next.owner,
+			startDate: next.startDate,
 			doneDate: next.doneDate,
 			note: next.note,
 			line: newLine,
