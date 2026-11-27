@@ -1,0 +1,5 @@
+# 把 Gogs 项目进度挂进 profile。
+# Host 半侧持有三个仓库的只读镜像与 TODOLIST 解析；Client 半侧只加一个侧栏入口和一个面板。
+- insert:
+    - id: dsh-kan-gogs
+      name: "dsh-kan-gogs"
