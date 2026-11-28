@@ -23,17 +23,27 @@ DeepSeek Harness 的持久插件：只读跟踪 Gogs 上的 ERP 三仓库（`erp
 3. **零 token 可跑**：Gogs 匿名 `git clone` 可用；API 的 commits/issues 需要 token，P0 不依赖。
 4. **默认只读，编辑需确认**：统计与对账不写仓库；任务编辑在 diff 预览确认后只改 `TODOLIST.md` 单文件，不自动 `git commit`。
 
-## 安装（本地联动）
+## 安装
+
+直接从 GitHub 安装：
 
 ```sh
-dsh plugin --profile desktop add "link:/path/to/dsh-kan-gogs/code/dsh-kan-gogs"
+dsh plugin --profile desktop add "github:YEZI186/dsh-kan-gogs#main"
 ```
 
 装完重启 DSH Desktop，侧栏主导航的「更多」上方出现「项目进度」入口；侧栏收起时只显示里程碑图标。
 
+首次使用需在面板里填写自己的仓库地址与 TODOLIST 路径——默认配置是占位示例，不含任何真实地址。
+
 > 也可用 `dsh plugin --profile desktop remove dsh-kan-gogs` 卸载。
 
 ## 开发与热加载
+
+改代码时改用 `link:` 指向本地仓库，改完再用 git 安装替换：
+
+```sh
+dsh plugin --profile desktop add "link:/path/to/dsh-kan-gogs"
+```
 
 `link:` 安装的插件，Host 代码默认不会热加载：base 组合包把 `hmr` 的 `root` 设为空数组，只热载 profile 配置，不监听源码。把插件目录加入监听即可：
 
@@ -41,7 +51,7 @@ dsh plugin --profile desktop add "link:/path/to/dsh-kan-gogs/code/dsh-kan-gogs"
 - id: hmr
   config:
     root:
-      - /path/to/dsh-kan-gogs/code/dsh-kan-gogs
+      - /path/to/dsh-kan-gogs
 ```
 
 这段写进 profile 的 `cordis.patch.yml`（本项目已写入本机 desktop profile，备份为 `cordis.patch.yml.bak-20261127-hmr`）。
