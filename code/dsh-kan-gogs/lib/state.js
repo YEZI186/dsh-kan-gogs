@@ -25,6 +25,37 @@ function latestIso(list) {
 	return latest;
 }
 
+/**
+ * 汇总三仓库出现过的提交作者，并标出归属的负责人。
+ *
+ * 别名到负责人的查表来自 config.members；没配别名的人 member 为 null，
+ * 成员页据此列出「待归属」。
+ *
+ * @param {Array} repos 仓库统计（每项含 authors: [{ name, commits }]）
+ * @param {Array<{name: string, gitNames: string[]}>} members 成员映射
+ * @returns {Array<{name: string, commits: number, repoCount: number, member: string|null}>} 按提交数降序
+ */
+function buildAuthors(repos, members) {
+	const ownerOf = new Map();
+	for (const member of members || []) {
+		for (const alias of member.gitNames || []) ownerOf.set(alias, member.name);
+	}
+	const merged = new Map();
+	for (const repo of repos || []) {
+		for (const author of repo.authors || []) {
+			const name = String((author && author.name) || "").trim();
+			if (name === "") continue;
+			const current = merged.get(name) || { name, commits: 0, repoCount: 0 };
+			current.commits += Number(author.commits) || 0;
+			current.repoCount += 1;
+			merged.set(name, current);
+		}
+	}
+	return [...merged.values()]
+		.map((item) => ({ ...item, member: ownerOf.get(item.name) || null }))
+		.sort((a, b) => b.commits - a.commits);
+}
+
 function trimRepo(repo) {
 	return {
 		key: repo.key,
@@ -174,6 +205,9 @@ export async function buildState(options = {}) {
 					docCount: task.evidence.docCount,
 					lastAt: task.evidence.lastAt,
 					daysSince: task.evidence.daysSince,
+					keywords: task.evidence.keywords,
+					weakCount: task.evidence.weakCount,
+					weakCommits: task.evidence.weakCommits,
 					commits: task.evidence.commits,
 				},
 			})),
@@ -185,6 +219,8 @@ export async function buildState(options = {}) {
 		},
 		activity: mergedActivity.slice(0, 20),
 		timeline: mergedActivity.slice(0, 400),
+		members: cfg.members,
+		authors: buildAuthors(repos, cfg.members),
 		warnings,
 	};
 	lastBuild = { at: Date.now(), value: view };

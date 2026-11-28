@@ -43,8 +43,8 @@ const SAMPLE = `# 项目待办
 
 | 任务 | 负责人 | 状态 | 完成日期 | 说明 |
 | --- | --- | --- | --- | --- |
-| 项目工程骨架搭建 | 李四 | 未开始 | | 前后端骨架 |
-| 技术栈 POC | 李四 | 未开始 | | Boot + MyBatis-Plus |
+| 项目工程骨架搭建 | 张三 | 未开始 | | 前后端骨架 |
+| 技术栈 POC | 张三 | 未开始 | | Boot + MyBatis-Plus |
 `;
 
 const STAGE_SAMPLE = `## 一、阶段总览
@@ -124,7 +124,7 @@ await check("已完成但无提交 → 待证", () => {
 });
 
 await check("进行中且 14 天无提交 → 空转", () => {
-	const text = SAMPLE.replace("| 项目工程骨架搭建 | 李四 | 未开始 |", "| 项目工程骨架搭建 | 李四 | 进行中 |");
+	const text = SAMPLE.replace("| 项目工程骨架搭建 | 张三 | 未开始 |", "| 项目工程骨架搭建 | 张三 | 进行中 |");
 	const todolist = parseTodolist(text, "x.md");
 	const repos = [{
 		key: "server", label: "erp-server", recentCommits: [
@@ -184,6 +184,56 @@ await check("三仓库镜像可采集（首次会 clone，慢）", async () => {
 		console.log("       " + repo.label + " → " + info.primary + " · " + primary.commits + " 提交 · " + info.files + " 文件 · " + (info.loc === null ? "未统计" : info.loc + " 行"));
 	}
 }, 180000);
+
+await check("对账匹配分强度：整串/同义词/多片段为强，单片段为弱", async () => {
+	const { nGrams, matchCommit, keywordsFor } = (await import("../lib/reconcile.js")).__match;
+	const judge = (name, subject) => matchCommit(subject, keywordsFor(name), nGrams(name, 3), nGrams(name, 2));
+
+	const whole = judge("开发需求确定", "docs: 需求文档拆分为征集与开发两阶段，附件归入需求确定");
+	assert.equal(whole.strength, "strong", "整串任务名出现在提交里应判强匹配");
+
+	const multi = judge("开发需求确定", "docs: 本次归入需求确定");
+	assert.equal(multi.strength, "strong", "命中两个 3 字片段应判强匹配");
+	assert.ok(multi.matched.length >= 2, "强匹配应记录至少两个命中片段");
+
+	const synonym = judge("系统架构", "feat: 系统架构设计初稿");
+	assert.equal(synonym.strength, "strong", "同义词命中也算强匹配");
+
+	// 以下两条是实测过的误报来源，必须落在弱匹配
+	const initWeak = judge("生产基础设施初始化", "chore: 初始化仓库");
+	assert.equal(initWeak.strength, "weak", "只共用「初始化」一个片段不能算证据");
+
+	const connectWeak = judge("监控与日志接入", "feat: 接入真实登录会话与 HTTP 数据层");
+	assert.equal(connectWeak.strength, "weak", "只共用「接入」两个字不能算证据");
+
+	const none = judge("监控与日志接入", "fix: 修正文档错别字");
+	assert.equal(none.strength, "none", "毫无重合应判无关");
+});
+
+await check("对账只按强匹配出结论，弱匹配单列", async () => {
+	const todolist = parseTodolist(
+		`# T
+
+## 一、需求
+
+| 任务 | 负责人 | 状态 | 开始日期 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| 监控与日志接入 | 张三 | 进行中 | | | 只有弱匹配 |
+
+`,
+		"inline",
+	);
+	const repos = [{
+		key: "web",
+		label: "erp-web",
+		recentCommits: [{ hash: "a1", at: "2026-11-27T10:00:00+08:00", author: "x", subject: "feat: 接入真实登录会话与 HTTP 数据层" }],
+	}];
+	const result = reconcile(todolist, repos, Date.parse("2026-11-27T12:00:00+08:00"));
+	const task = result.tasks.find((item) => item.name === "监控与日志接入");
+	assert.equal(task.evidence.count, 0, "弱匹配不能计入证据数");
+	assert.equal(task.evidence.weakCount, 1, "弱匹配应单独计数");
+	assert.equal(task.label, "空转", "进行中且无强证据应为空转，而不是一致");
+});
 
 console.log("\n" + (failed === 0 ? "全部通过" : "失败 " + failed + " 项") + "：pass=" + passed + " fail=" + failed + "\n");
 if (failed > 0) process.exitCode = 1;

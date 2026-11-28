@@ -1,8 +1,8 @@
 /**
  * 插件入口（Host 半侧）。
  *
- * 只注册三条 exact 路由：/state、/refresh、/config。P0 没有任何写仓库的动作，
- * 所以也没有 /apply —— 写回 TODOLIST 留到「半自动同步」阶段再加。
+ * 路由：/health、/state、/refresh、/task/preview、/task/apply、/config、/members。
+ * 读仓库的部分全程只读，写入只落在 TODOLIST.md 与 plugin-data 下的 config.json。
  *
  * webServer 是硬依赖：用 ctx.inject 等它就绪；写成 ctx.get 取不到就 return 的话，
  * 会出现「插件装上了但一条路由都没有」，浏览器只报空响应。
@@ -193,6 +193,31 @@ export function apply(ctx) {
 								ok: false,
 								error: error instanceof Error ? error.message : String(error),
 							});
+						}
+					},
+				}),
+				webCtx.webServer.register({
+					kind: "exact",
+					path: API + "/members",
+					handler: async (req, res) => {
+						if (!isSameOrigin(req)) {
+							sendJson(res, 403, { ok: false, error: "仅允许同源请求" });
+							return;
+						}
+						if ((req.method || "").toUpperCase() !== "POST") {
+							sendJson(res, 405, { ok: false, error: "仅支持 POST" });
+							return;
+						}
+						try {
+							const body = await readJsonBody(req);
+							const current = await loadConfig();
+							// 只认 members：其它配置走 /config，避免两个入口互相覆盖
+							const patch = body && Array.isArray(body.members) ? body.members : current.members;
+							const next = await saveConfig({ ...current, members: patch });
+							invalidateState();
+							sendJson(res, 200, { ok: true, members: next.members });
+						} catch (error) {
+							sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) });
 						}
 					},
 				}),

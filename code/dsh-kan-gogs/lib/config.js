@@ -12,36 +12,38 @@ import path from "node:path";
 export const PLUGIN_KEY = "dsh-kan-gogs";
 
 export const DEFAULT_CONFIG = {
-	projectName: "示例项目 ERP",
+	projectName: "示例项目",
 	// 数据源：只读镜像（推荐）。插件自己在 plugin-data 下设 bare 仓库，
 	// 不碰用户目录里那份可能过时或未提交的 clone。
 	useMirror: true,
 	lookbackDays: 30,
-	todolistPath: "D:\\DSH-data\\ERP\\docs\\06-项目管理\\TODOLIST.md",
-	stagePath: "D:\\DSH-data\\ERP\\docs\\01-需求与产品\\开发周期与阶段划分.md",
+	// 首次使用请填写自己的 TODOLIST 与阶段文档路径；留空时面板会提示未配置。
+	todolistPath: "",
+	stagePath: "",
 	// 三仓库：label 用于界面，path 是本地工作副本（只读 dirty / 本地领先状态），
 	// url 用于 bare 镜像；branches 是要跟踪的分支，不要只写默认分支。
+	// 下面的地址与分支都是占位示例，改到自己的 Gogs/GitLab 实例即可。
 	repos: [
 		{
 			key: "docs",
-			label: "erp-docs",
-			path: "D:\\DSH-data\\ERP\\docs",
-			url: "http://gogs.example.com/your-org/erp-docs.git",
-			branches: ["master"],
+			label: "docs",
+			path: "",
+			url: "http://gogs.example.com/your-org/docs.git",
+			branches: ["main"],
 		},
 		{
 			key: "server",
-			label: "erp-server",
-			path: "D:\\DSH-data\\ERP\\server",
-			url: "http://gogs.example.com/your-org/erp-server.git",
-			branches: ["develop/ERP-270111", "main"],
+			label: "server",
+			path: "",
+			url: "http://gogs.example.com/your-org/server.git",
+			branches: ["main"],
 		},
 		{
 			key: "web",
-			label: "erp-web",
-			path: "D:\\DSH-data\\ERP\\web",
-			url: "http://gogs.example.com/your-org/erp-web.git",
-			branches: ["develop/ERP-270111", "main"],
+			label: "web",
+			path: "",
+			url: "http://gogs.example.com/your-org/web.git",
+			branches: ["main"],
 		},
 	],
 	gogs: {
@@ -49,7 +51,40 @@ export const DEFAULT_CONFIG = {
 		// 只读补充用；P0 不读 Issues/PR，留空即可。
 		token: "",
 	},
+	// 负责人 ↔ git 作者别名。一个人可能有多台机器、多个账号，所以是一对多。
+	// 默认留空，在面板「成员」页里按实际团队填写。
+	members: [],
 };
+
+/**
+ * 归一成员映射：姓名去重、别名去重、丢弃空项。
+ *
+ * 同一别名出现在两个成员名下时按出现顺序保留第一个——否则归属会不确定，
+ * 界面也会出现「同一个人被算两次」的假象。
+ *
+ * @param {Array<{name?: string, gitNames?: string[]}>} list 原始成员列表
+ * @returns {Array<{name: string, gitNames: string[]}>} 归一后的成员列表
+ */
+function normalizeMembers(list) {
+	const out = [];
+	const usedNames = new Set();
+	const usedAliases = new Set();
+	for (const item of Array.isArray(list) ? list : []) {
+		if (!item || typeof item !== "object") continue;
+		const name = String(item.name || "").trim();
+		if (name === "" || usedNames.has(name)) continue;
+		usedNames.add(name);
+		const gitNames = [];
+		for (const alias of Array.isArray(item.gitNames) ? item.gitNames : []) {
+			const key = String(alias || "").trim();
+			if (key === "" || usedAliases.has(key)) continue;
+			usedAliases.add(key);
+			gitNames.push(key);
+		}
+		out.push({ name, gitNames });
+	}
+	return out;
+}
 
 export function dshHome() {
 	const home = process.env.DSH_HOME !== undefined && process.env.DSH_HOME !== ""
@@ -100,6 +135,7 @@ export function normalizeConfig(raw) {
 		}));
 	cfg.lookbackDays = Math.max(1, Math.min(365, Number(cfg.lookbackDays) || 30));
 	cfg.useMirror = cfg.useMirror !== false;
+	cfg.members = normalizeMembers(cfg.members);
 	return cfg;
 }
 

@@ -188,6 +188,47 @@ assert.equal(opened[0] && opened[0].name, "回归用例任务", "传出的应是
 
 console.log("看板详情链路 ok：点卡片能触发 onOpenTask");
 
+// ── 详情抽屉必须有内容 ───────────────────────────────────────────────────────
+// 历史 bug：children 数组被放在 h(type, props, key) 的第三参数上（那是 React 的 key），
+// 抽屉根节点没有子节点，表现为「能打开但一片空白」。
+assert.equal(typeof mod.TaskDrawer, "function", "没有导出 TaskDrawer");
+
+const drawerTask = {
+	stage: "一、需求",
+	name: "抽屉内容用例",
+	owner: "李四",
+	status: "进行中",
+	startDate: "2026-11-24",
+	doneDate: "",
+	note: "备注文本",
+	line: 9,
+	label: "一致",
+	evidence: { count: 0, codeCount: 0, docCount: 0, commits: [], lastAt: "", daysSince: null },
+};
+const drawerElements = [];
+const drawerTree = mod.TaskDrawer({ task: drawerTask, onClose: () => {}, onSaved: () => {} });
+drawerElements.push(drawerTree);
+
+assert.ok(drawerTree && drawerTree.props, "抽屉应渲染出一个元素");
+assert.equal(drawerTree.props.className, "kg_drawer", "根节点应是抽屉容器");
+assert.ok(Array.isArray(drawerTree.props.children), "抽屉根节点的 children 必须是数组（放错到 key 位置会变成 undefined）");
+assert.ok(drawerTree.props.children.length >= 2, "抽屉应同时含头部与正文两个子节点");
+assert.equal(drawerTree.key, undefined, "children 不应被误当成 key");
+
+const drawerParts = [];
+walk(drawerTree, (node) => drawerParts.push(node.props && node.props.className));
+assert.ok(drawerParts.includes("kg_drawer_h"), "抽屉应包含头部节点");
+assert.ok(drawerParts.includes("kg_drawer_b"), "抽屉应包含正文节点");
+
+const drawerBody = [];
+walk(drawerTree, (node) => {
+	if (node.props && node.props.className === "kg_drawer_b") drawerBody.push(node);
+});
+assert.equal(drawerBody.length, 1, "抽屉正文应只有一个");
+assert.ok(Array.isArray(drawerBody[0].props.children) && drawerBody[0].props.children.length > 0, "抽屉正文不能为空");
+
+console.log("详情抽屉内容 ok：头部与正文节点都在");
+
 // ── 主题三态开关 ────────────────────────────────────────────────────────────
 assert.ok(mod.theme, "没有导出主题工具");
 assert.deepEqual(mod.theme.THEMES, ["auto", "light", "dark"], "三态顺序应为 跟随 → 浅色 → 深色");
@@ -206,3 +247,43 @@ assert.ok(mod.styles.includes("--kg-bg:#0B1220"), "深色色板没有定义背�
 assert.ok(mod.styles.includes("--kg-text:#E2E8F0"), "深色色板没有定义文字色");
 
 console.log("主题开关 ok：三态循环、默认回退与两套色板都在");
+
+// ── 成员映射：作者名归属 ────────────────────────────────────────────────────
+assert.equal(typeof mod.authorLabel, "function", "没有导出 authorLabel");
+assert.equal(typeof mod.MembersView, "function", "没有导出 MembersView");
+
+const members = [
+	{ name: "张三", gitNames: ["zhangsan", "zhangsan-alt"] },
+	{ name: "李四", gitNames: ["lisi"] },
+];
+assert.equal(mod.authorLabel("zhangsan", members), "张三（zhangsan）", "已映射的作者应显示负责人");
+assert.equal(mod.authorLabel("zhangsan-alt", members), "张三（zhangsan-alt）", "同一负责人的第二个别名也应命中");
+assert.equal(mod.authorLabel("lisi", members), "李四（lisi）", "另一个负责人的别名");
+assert.equal(mod.authorLabel("stranger", members), "stranger", "未映射的作者原样返回，不猜归属");
+assert.equal(mod.authorLabel("", members), "", "空作者返回空串");
+assert.equal(mod.authorLabel(null, members), "", "null 不抛错");
+assert.equal(mod.authorLabel("zhangsan", []), "zhangsan", "没有成员配置时原样返回");
+
+// ── 成员页：已归属与待归属分区 ──────────────────────────────────────────────
+const memberView = {
+	members,
+	authors: [
+		{ name: "zhangsan", commits: 13, repoCount: 2, member: "张三" },
+		{ name: "lisi", commits: 16, repoCount: 2, member: "李四" },
+		{ name: "newbie", commits: 2, repoCount: 1, member: null },
+	],
+};
+const membersTree = mod.MembersView({ view: memberView, onSaved: () => {} });
+const memberClasses = [];
+walk(membersTree, (node) => memberClasses.push(node.props && node.props.className));
+assert.equal(memberClasses.filter((name) => name === "kg_member").length, 2, "应为 2 个负责人各渲染一张卡");
+assert.equal(memberClasses.filter((name) => name === "kg_pend").length, 1, "只有 1 个作者待归属");
+assert.equal(memberClasses.filter((name) => name === "kg_alias").length, 3, "三条别名各渲染一个 chip");
+
+const emptyMembersTree = mod.MembersView({ view: { members: [], authors: [] }, onSaved: () => {} });
+const emptyClasses = [];
+walk(emptyMembersTree, (node) => emptyClasses.push(node.props && node.props.className));
+assert.equal(emptyClasses.filter((name) => name === "kg_member").length, 0, "没有成员时不渲染卡片");
+assert.ok(emptyClasses.includes("kg_card_s"), "空态应有提示文案");
+
+console.log("成员映射 ok：作者归属、成员卡与待归属分区都正常");

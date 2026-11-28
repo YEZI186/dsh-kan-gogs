@@ -67,7 +67,8 @@ var css = [
 			".kg_tab:hover{color:var(--kg-text)}",
 			".kg_tab_on{color:var(--kg-accent);font-weight:650;background:var(--kg-bg)}",
 			".kg_tab_on:after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--kg-accent);border-radius:2px}",
-			".kg_body{flex:1;overflow:auto;padding:16px 18px 22px}",
+			".kg_main{flex:1;min-height:0;min-width:0;position:relative;display:flex}",
+			".kg_body{flex:1;min-width:0;overflow:auto;padding:16px 18px 22px;box-sizing:border-box}",
 			".kg_sec{margin-bottom:16px}",
 			".kg_sec_t{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;font-weight:650;color:var(--kg-text)}",
 			".kg_sec_t small{font-weight:400;color:var(--kg-text3)}",
@@ -137,7 +138,8 @@ var css = [
 			".kg_day{margin-bottom:14px}",
 			".kg_day_h{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;color:var(--kg-text);margin-bottom:6px}",
 			".kg_day_h small{font-weight:400;color:var(--kg-text3)}",
-			".kg_tl{border:1px solid var(--kg-border);border-radius:12px;overflow:hidden;background:var(--kg-surface);display:flex;flex-direction:column;height:min(560px,calc(100vh - 300px));min-height:320px}",
+			".kg_tl_wrap{height:100%;min-height:0;display:flex;flex-direction:column}",
+			".kg_tl{flex:1;min-height:240px;border:1px solid var(--kg-border);border-radius:12px;overflow:hidden;background:var(--kg-surface);display:flex;flex-direction:column}",
 			".kg_tl_head{display:flex;flex:none;height:44px;border-bottom:1px solid var(--kg-border);background:var(--kg-surface2)}",
 			".kg_tl_corner{flex:none;display:flex;align-items:center;padding:0 10px;font-size:11px;font-weight:600;color:var(--kg-text3);border-right:1px solid var(--kg-border)}",
 			".kg_tl_clip{flex:1;min-width:0;overflow:hidden;position:relative}",
@@ -171,7 +173,25 @@ var css = [
 			".kg_tl_lg_bar{background:var(--kg-accent)}",
 			".kg_tl_lg_ms{width:8px;height:8px;border-radius:50%;background:var(--kg-accent)}",
 			".kg_tl_lg_open{background:var(--kg-accent);border-right:2px dashed var(--kg-surface)}",
+			".kg_tl_switch{display:inline-flex;gap:4px}",
+			".kg_tl_month_wide{top:0;height:44px;line-height:44px;padding:0 10px}",
 			".kg_tl_hint{margin-top:10px;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--kg-warn) 10%,transparent);color:var(--kg-text2);font-size:11px;line-height:1.6}",
+			".kg_member_grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}",
+			".kg_member{background:var(--kg-surface);border:1px solid var(--kg-border);border-radius:12px;padding:10px 12px}",
+			".kg_member_h{display:flex;align-items:center;gap:8px;margin-bottom:8px}",
+			".kg_member_n{font-size:13px;font-weight:650}",
+			".kg_member_c{font-size:11px;color:var(--kg-text3)}",
+			".kg_member_a{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:22px;margin-bottom:8px}",
+			".kg_alias{display:inline-flex;align-items:center;gap:2px;padding:2px 3px 2px 8px;border-radius:999px;background:color-mix(in srgb,var(--kg-accent) 12%,transparent);color:var(--kg-accent);font-size:11px}",
+			".kg_alias_x{border:0;background:none;color:inherit;cursor:pointer;font-size:13px;line-height:1;padding:0 3px}",
+			".kg_member_in{display:flex;align-items:center;gap:6px}",
+			".kg_input_sm{height:26px;min-width:110px;flex:1;font-size:11px}",
+			".kg_btn.kg_btn_ghost{height:24px;padding:0 8px;font-size:11px}",
+			".kg_btn.kg_btn_danger{color:var(--kg-error);border-color:color-mix(in srgb,var(--kg-error) 35%,transparent)}",
+			".kg_pend{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px dashed color-mix(in srgb,var(--kg-text) 10%,transparent);font-size:12px}",
+			".kg_pend:last-child{border-bottom:0}",
+			".kg_pend_n{font-weight:600;min-width:90px}",
+			".kg_pend_c{font-size:11px;color:var(--kg-text3);min-width:120px}",
 			".kg_edit{display:grid;gap:10px}",
 			".kg_field{display:grid;gap:4px}",
 			".kg_field label{font-size:11px;color:var(--kg-text2)}",
@@ -228,6 +248,32 @@ var css = [
 			if (value === "light") return "☀";
 			if (value === "dark") return "☾";
 			return "◐";
+		}
+
+		/**
+		 * 把 git 作者名显示成「负责人（账号）」。
+		 *
+		 * 没配映射的人原样返回，不猜归属——猜错比不显示更容易误导人。
+		 *
+		 * @param {string} name git 提交人
+		 * @param {Array} members 成员映射（每项含 name 与 gitNames）
+		 */
+		function authorLabel(name, members) {
+			var text = String(name || "").trim();
+			if (text === "") return "";
+			var list = members || [];
+			for (var i = 0; i < list.length; i += 1) {
+				var member = list[i];
+				if (member && Array.isArray(member.gitNames) && member.gitNames.indexOf(text) >= 0) {
+					return member.name + "（" + text + "）";
+				}
+			}
+			return text;
+		}
+
+		/** 责任人名 → 成员对象；用于判断别名是否已被占用。 */
+		function memberNames(members) {
+			return (members || []).map(function (item) { return item && item.name; }).filter(Boolean);
 		}
 
 		function fmtNum(value) {
@@ -359,6 +405,35 @@ var css = [
 				rows: rows,
 			};
 		}
+
+		/** 当月 1 号（本地零点）。 */
+		function firstOfMonth(date) {
+			return new Date(date.getFullYear(), date.getMonth(), 1);
+		}
+
+		/** 按月偏移；跨年交给 Date 处理，返回当月 1 号。 */
+		function addMonths(date, count) {
+			return new Date(date.getFullYear(), date.getMonth() + count, 1);
+		}
+
+		/** 相差的整月数（只比年月，忽略日）。 */
+		function monthsBetween(from, to) {
+			return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+		}
+
+		/**
+		 * 日期在月视图里的横向位置（单位：月）。
+		 *
+		 * 月内按天比例插值而不是取整，否则同月内不同日期的条会全部叠在月初。
+		 *
+		 * @param {Date} date 目标日期
+		 * @param {Date} start 月视图原点（某月 1 号）
+		 */
+		function monthPosition(date, start) {
+			var offset = monthsBetween(start, firstOfMonth(date));
+			var daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+			return offset + (date.getDate() - 1) / daysInMonth;
+		}
 		//#endregion
 		function tint(color, percent) {
 			return "color-mix(in srgb, " + color + " " + percent + "%, transparent)";
@@ -458,7 +533,7 @@ var css = [
 					h("div", { key: "f", children: [h("b", { key: "v", children: fmtNum(repo.files) }), "文件"] }),
 					h("div", { key: "l", children: [h("b", { key: "v", children: fmtNum(repo.loc) }), "行"] }),
 				] }),
-				h("div", { key: "last", className: "kg_repo_l", title: last.subject || "", children: last.at ? fmtDay(last.at) + " · " + last.author + " · " + (last.subject || "") : "暂无提交" }),
+				h("div", { key: "last", className: "kg_repo_l", title: last.subject || "", children: last.at ? fmtDay(last.at) + " · " + authorLabel(last.author, p.members) + " · " + (last.subject || "") : "暂无提交" }),
 				repo.local && repo.local.dirty > 0 ? h("div", { key: "d", className: "kg_dirty", children: "本地有 " + repo.local.dirty + " 处未提交改动" }) : null,
 				h("div", { key: "br", className: "kg_repo_l", children: (repo.branches || []).map(function (branch) {
 					return branch.name + " (" + branch.commits + ")";
@@ -515,6 +590,7 @@ var css = [
 								h("span", { key: "r", children: commit.repoLabel + " " }),
 								h("span", { key: "h", className: "kg_mono", children: commit.short + " " }),
 								h("span", { key: "s", children: commit.subject }),
+								h("span", { key: "a", style: { color: "var(--kg-text3)" }, children: " · " + authorLabel(commit.author, p.members) }),
 							] });
 						}) }),
 					] });
@@ -533,6 +609,7 @@ var css = [
 					h("span", { key: "s", title: commit.subject, children: [
 						h("span", { key: "a", className: "kg_mono", children: commit.short + " " }),
 						commit.subject,
+						h("span", { key: "u", style: { color: "var(--kg-text3)" }, children: " · " + authorLabel(commit.author, p.members) }),
 					] }),
 				] });
 			}) });
@@ -661,7 +738,7 @@ var css = [
 			var errorNode = error ? h("div", { key: "err", className: "kg_err", style: { margin: "0 0 10px" }, children: error }) : null;
 
 			if (preview) {
-				return h("div", { className: "kg_drawer", onClick: function (event) { event.stopPropagation(); } }, [
+				return h("div", { className: "kg_drawer", onClick: function (event) { event.stopPropagation(); }, children: [
 					head,
 					h("div", { key: "b", className: "kg_drawer_b", children: [
 						errorNode,
@@ -676,11 +753,11 @@ var css = [
 							h("button", { key: "ok", type: "button", className: "kg_btn kg_btn_primary", disabled: busy, onClick: doApply, children: busy ? "写入中…" : "确认写入" }),
 						] }),
 					] }),
-				]);
+				] });
 			}
 
 			if (editing) {
-				return h("div", { className: "kg_drawer", onClick: function (event) { event.stopPropagation(); } }, [
+				return h("div", { className: "kg_drawer", onClick: function (event) { event.stopPropagation(); }, children: [
 					head,
 					h("div", { key: "b", className: "kg_drawer_b", children: [
 						errorNode,
@@ -718,10 +795,10 @@ var css = [
 						] }),
 						h("div", { key: "hint", className: "kg_hint", style: { marginTop: "10px" }, children: "保存前会显示 diff；只写回 TODOLIST.md，不自动 git commit。" }),
 					] }),
-				]);
+				] });
 			}
 
-			return h("div", { className: "kg_drawer", onClick: function (event) { event.stopPropagation(); } }, [
+			return h("div", { className: "kg_drawer", onClick: function (event) { event.stopPropagation(); }, children: [
 				head,
 				h("div", { key: "b", className: "kg_drawer_b", children: [
 					h("dl", { key: "kv", className: "kg_kv", children: [
@@ -737,19 +814,34 @@ var css = [
 					h("div", { key: "edit", className: "kg_actions", style: { justifyContent: "flex-start", marginBottom: "14px" }, children: [
 						h("button", { key: "e", type: "button", className: "kg_btn", onClick: startEdit, children: "编辑任务" }),
 					] }),
-					h("div", { key: "et", className: "kg_sec_t", children: ["提交证据", h("small", { key: "s", children: "代码 " + evidence.codeCount + " · 文档 " + evidence.docCount })] }),
+					h("div", { key: "et", className: "kg_sec_t", children: ["提交证据", h("small", { key: "s", children: "强匹配 " + evidence.count + " · 代码 " + evidence.codeCount + " · 文档 " + evidence.docCount + (evidence.weakCount > 0 ? " · 疑似 " + evidence.weakCount : "") })] }),
+					h("div", { key: "kw", className: "kg_hint", style: { marginBottom: "8px" }, children: "匹配关键词：" + ((evidence.keywords || []).length === 0 ? "—" : (evidence.keywords || []).slice(0, 12).join("、") + ((evidence.keywords || []).length > 12 ? " 等 " + (evidence.keywords || []).length + " 个" : "")) }),
 					evidence.commits.length === 0
-						? h("div", { key: "e0", className: "kg_card_s", children: "没有命中任何提交。对账只做提示，可能是任务名与提交写法差异，需人工核对。" })
+						? h("div", { key: "e0", className: "kg_card_s", children: "没有强匹配的提交。对账只做提示，可能是任务名与提交写法差异，需人工核对。" })
 						: h("div", { key: "e1", className: "kg_ev", children: evidence.commits.map(function (commit) {
 							return h("div", { key: commit.hash, title: commit.subject, children: [
 								h("span", { key: "d", children: fmtDay(commit.at) + " " }),
 								h("span", { key: "r", children: commit.repoLabel + " " }),
 								h("span", { key: "h", className: "kg_mono", children: commit.short + " " }),
 								h("span", { key: "s", children: commit.subject }),
+								h("span", { key: "a", style: { color: "var(--kg-text3)" }, children: " · " + authorLabel(commit.author, p.members) }),
+								(commit.matched && commit.matched.length > 0) ? h("span", { key: "m", style: { color: "var(--kg-success)" }, children: " · 命中 " + commit.matched.join("、") }) : null,
 							] });
 						}) }),
+					(evidence.weakCount > 0) ? h("div", { key: "wk", style: { marginTop: "10px" }, children: [
+						h("div", { key: "h", className: "kg_hint", style: { marginBottom: "6px" }, children: "疑似相关 " + evidence.weakCount + " 条（仅 2 字重合，不计入对账结论，需人工判断）" }),
+						h("div", { key: "l", className: "kg_ev", style: { opacity: .8 }, children: (evidence.weakCommits || []).map(function (commit) {
+							return h("div", { key: "w-" + commit.hash, title: commit.subject, children: [
+								h("span", { key: "d", children: fmtDay(commit.at) + " " }),
+								h("span", { key: "r", children: commit.repoLabel + " " }),
+								h("span", { key: "h", className: "kg_mono", children: commit.short + " " }),
+								h("span", { key: "s", children: commit.subject }),
+								(commit.matched && commit.matched.length > 0) ? h("span", { key: "m", style: { color: "var(--kg-text3)" }, children: " · 仅含 " + commit.matched.join("、") }) : null,
+							] });
+						}) }),
+					] }) : null,
 				] }),
-			]);
+			] });
 		}
 		function BoardView(p) {
 			var view = p.view;
@@ -761,10 +853,15 @@ var css = [
 			var lagPair = react.useState(false);
 			var onlyLag = lagPair[0];
 			var setOnlyLag = lagPair[1];
+			var memberPair = react.useState("all");
+			var memberFilter = memberPair[0];
+			var setMemberFilter = memberPair[1];
+			var members = view.members || [];
 
 			var keyword = q.trim().toLowerCase();
 			var filtered = tasks.filter(function (task) {
 				if (onlyLag && task.label !== "滞后") return false;
+				if (memberFilter !== "all" && task.owner !== memberFilter) return false;
 				if (!keyword) return true;
 				return (task.name + " " + task.owner + " " + task.stage).toLowerCase().indexOf(keyword) >= 0;
 			});
@@ -786,6 +883,19 @@ var css = [
 						key: "l", type: "button", className: "kg_chip" + (onlyLag ? " kg_chip_on" : ""),
 						onClick: function () { setOnlyLag(!onlyLag); },
 						children: "只看滞后（" + ((view.reconcile.summary && view.reconcile.summary["滞后"]) || 0) + "）",
+					}),
+					members.length > 0 ? h("span", { key: "sep", className: "kg_tl_gc", style: { color: "var(--kg-text3)", fontSize: "11px" }, children: "负责人" }) : null,
+					members.length > 0 ? h("button", {
+						key: "m-all", type: "button", className: "kg_chip" + (memberFilter === "all" ? " kg_chip_on" : ""),
+						onClick: function () { setMemberFilter("all"); },
+						children: "全部",
+					}) : null,
+					members.map(function (member) {
+						return h("button", {
+							key: "m-" + member.name, type: "button", className: "kg_chip" + (memberFilter === member.name ? " kg_chip_on" : ""),
+							onClick: function () { setMemberFilter(memberFilter === member.name ? "all" : member.name); },
+							children: member.name,
+						});
 					}),
 					h("span", { key: "c", style: { color: "var(--kg-text3)", fontSize: "11px" }, children: "共 " + filtered.length + " 项 · 点击卡片看证据" }),
 				] }),
@@ -813,6 +923,24 @@ var css = [
 			var scrollPair = react.useState({ left: 0, top: 0 });
 			var scroll = scrollPair[0];
 			var setScroll = scrollPair[1];
+			// 视图粒度只在本次打开内有效：默认日视图，切走不记忆
+			var viewPair = react.useState("day");
+			var granularity = viewPair[0];
+			var setGranularity = viewPair[1];
+			// 右侧画布可用宽度：月视图要按月数均分，不能写死每格像素
+			var boxRef = react.useRef(null);
+			var boxPair = react.useState(900);
+			var boxW = boxPair[0];
+			var setBoxW = boxPair[1];
+			react.useEffect(function () {
+				function measure() {
+					var node = boxRef.current;
+					if (node && node.clientWidth > 0) setBoxW(node.clientWidth);
+				}
+				measure();
+				window.addEventListener("resize", measure);
+				return function () { window.removeEventListener("resize", measure); };
+			}, [granularity]);
 
 			var keyword = q.trim().toLowerCase();
 			var filtered = tasks.filter(function (task) {
@@ -825,12 +953,46 @@ var css = [
 			var schedule = buildSchedule(filtered, stages, today);
 			var rows = schedule.rows;
 
-			// 布局常量：日宽 / 任务行高 / 分组行高 / 左侧任务名列宽
+			// 布局常量：日宽 / 月宽 / 任务行高 / 分组行高 / 左侧任务名列宽
 			var DAY_PX = 36;
+			var MONTH_PX = 110;
 			var ROW_H = 30;
 			var GROUP_H = 26;
 			var LEFT_W = 216;
-			var width = schedule.totalDays * DAY_PX;
+
+			// 视图粒度：日视图按天出列，月视图按月出列（月内按天数比例定位）
+			var dayView = granularity === "day";
+
+			/** 月视图的横向范围：最早月前留一个月、最晚月后留一个月 */
+			function monthRange() {
+				var earliest = null;
+				var latest = null;
+				rows.forEach(function (row) {
+					if (row.kind !== "task" || row.bar.kind === "none") return;
+					if (!earliest || row.bar.start < earliest) earliest = row.bar.start;
+					if (!latest || row.bar.end > latest) latest = row.bar.end;
+				});
+				var from = firstOfMonth(earliest || today);
+				var to = firstOfMonth(latest || today);
+				var start = addMonths(from, -1);
+				var end = addMonths(to, 1);
+				return { start: start, months: monthsBetween(start, end) + 1 };
+			}
+
+			var month = dayView ? null : monthRange();
+			// 月视图至少铺 6 个月并把可用宽度均分，避免短跨度时右侧留一大片空白
+			var monthCount = dayView ? 0 : Math.max(6, month.months);
+			var monthPx = dayView ? MONTH_PX : Math.max(72, Math.floor((boxW || 900) / monthCount));
+
+			/** 时间 → 横向像素；两种视图共用，避免各处各算一套。 */
+			function xOf(date) {
+				return dayView
+					? dayOffset(date, schedule.origin) * DAY_PX
+					: monthPosition(date, month.start) * monthPx;
+			}
+
+			var width = dayView ? schedule.totalDays * DAY_PX : monthCount * monthPx;
+			var todayX = xOf(today);
 
 			// 行 y 坐标：分组行与任务行高度不同，统一在这里累加，左右两栏共用
 			var tops = [];
@@ -880,7 +1042,7 @@ var css = [
 
 			var head = h("div", { key: "head", className: "kg_tl_head", children: [
 				h("div", { key: "corner", className: "kg_tl_corner", style: { width: LEFT_W + "px" }, children: "任务 / 阶段" }),
-				h("div", { key: "clip", className: "kg_tl_clip", children: h("div", { className: "kg_tl_hin", style: { width: width + "px", transform: "translateX(" + (-scroll.left) + "px)" }, children: [
+				h("div", { key: "clip", className: "kg_tl_clip", children: h("div", { className: "kg_tl_hin", style: { width: width + "px", transform: "translateX(" + (-scroll.left) + "px)" }, children: dayView ? [
 					months().map(function (span) {
 						return h("div", { key: "m" + span.key, className: "kg_tl_month", style: { left: span.at * DAY_PX + "px", width: span.days * DAY_PX + "px" }, children: span.label });
 					}),
@@ -894,7 +1056,15 @@ var css = [
 							children: date.getDate(),
 						});
 					}),
-				] }) }),
+				] : Array.from({ length: monthCount }, function (_, index) {
+					var date = addMonths(month.start, index);
+					return h("div", {
+						key: "mm" + index,
+						className: "kg_tl_month kg_tl_month_wide",
+						style: { left: index * monthPx + "px", width: monthPx + "px" },
+						children: date.getFullYear() + "/" + (date.getMonth() + 1),
+					});
+				}) }) }),
 			] });
 
 			var leftCol = h("div", { key: "left", className: "kg_tl_left", style: { width: LEFT_W + "px" }, children: h("div", { className: "kg_tl_lin", style: { height: height + "px", transform: "translateY(" + (-scroll.top) + "px)" }, children: rows.map(function (row, index) {
@@ -917,12 +1087,16 @@ var css = [
 				] });
 			}) }) });
 
-			var canvas = h("div", { key: "right", className: "kg_tl_right", onScroll: onScroll, children: h("div", { key: "body", className: "kg_tl_canvas", style: { width: width + "px", height: height + "px" }, children: [
-				Array.from({ length: schedule.totalDays }, function (_, day) {
-					var date = addDays(schedule.origin, day);
-					var weekend = date.getDay() === 0 || date.getDay() === 6;
-					return h("div", { key: "l" + day, className: "kg_tl_col" + (weekend ? " kg_tl_col_we" : ""), style: { left: day * DAY_PX + "px", width: DAY_PX + "px" } });
-				}),
+			var canvas = h("div", { key: "right", className: "kg_tl_right", ref: boxRef, onScroll: onScroll, children: h("div", { key: "body", className: "kg_tl_canvas", style: { width: width + "px", height: height + "px" }, children: [
+				dayView
+					? Array.from({ length: schedule.totalDays }, function (_, day) {
+						var date = addDays(schedule.origin, day);
+						var weekend = date.getDay() === 0 || date.getDay() === 6;
+						return h("div", { key: "l" + day, className: "kg_tl_col" + (weekend ? " kg_tl_col_we" : ""), style: { left: day * DAY_PX + "px", width: DAY_PX + "px" } });
+					})
+					: Array.from({ length: monthCount }, function (_, index) {
+						return h("div", { key: "lm" + index, className: "kg_tl_col", style: { left: index * monthPx + "px", width: monthPx + "px" } });
+					}),
 				rows.map(function (row, index) {
 					if (row.kind === "group") {
 						return h("div", { key: "gb" + row.title, className: "kg_tl_band", style: { top: tops[index] + "px", height: GROUP_H + "px" } });
@@ -931,32 +1105,35 @@ var css = [
 					var bar = row.bar;
 					if (bar.kind === "none") return null;
 					var color = statusColor(task.status);
-					var left = dayOffset(bar.start, schedule.origin) * DAY_PX;
+					var barLeft = xOf(bar.start);
 					var top = tops[index] + (ROW_H - 16) / 2;
 					if (bar.kind === "milestone") {
+						var unit = dayView ? DAY_PX : monthPx / 30;
 						return h("div", {
 							key: "m" + task.line, className: "kg_tl_ms", title: tipOf(row),
-							style: { left: left + DAY_PX / 2 - 5 + "px", top: top + 3 + "px", background: color },
+							style: { left: barLeft + unit / 2 - 5 + "px", top: top + 3 + "px", background: color },
 							onClick: function () { open(task); },
 						});
 					}
-					var spanDays = Math.max(1, Math.round((bar.end.getTime() - bar.start.getTime()) / DAY_MS));
+					var barWidth = xOf(bar.end) - barLeft;
+					// 宽度不够放下两三个字时不写文字，避免出现「开发…」这种碎字；完整信息在 tooltip 里
+					var showLabel = barWidth >= 64;
 					return h("div", {
 						key: "b" + task.line,
 						className: "kg_tl_bar" + (bar.kind === "open" ? " kg_tl_bar_open" : ""),
 						title: tipOf(row),
 						style: {
-							left: left + "px",
-							width: Math.max(8, spanDays * DAY_PX - 2) + "px",
+							left: barLeft + "px",
+							width: Math.max(8, barWidth - 2) + "px",
 							top: top + "px",
 							background: color,
 						},
 						onClick: function () { open(task); },
-						children: task.name,
+						children: showLabel ? task.name : null,
 					});
 				}),
-				schedule.todayIndex >= 0 && schedule.todayIndex <= schedule.totalDays
-					? h("div", { key: "today", className: "kg_tl_today", style: { left: schedule.todayIndex * DAY_PX + "px" }, title: "今天" })
+				(todayX >= 0 && todayX <= width)
+					? h("div", { key: "today", className: "kg_tl_today", style: { left: todayX + "px" }, title: "今天" })
 					: null,
 			] }) });
 
@@ -965,6 +1142,16 @@ var css = [
 					key: "q", className: "kg_input", value: q, placeholder: "搜索任务 / 负责人 / 阶段",
 					onChange: function (event) { setQ(event.target.value); },
 				}),
+				h("span", { key: "g", className: "kg_tl_switch", children: [
+					h("button", {
+						key: "day", type: "button", className: "kg_chip" + (dayView ? " kg_chip_on" : ""),
+						onClick: function () { setGranularity("day"); }, children: "日视图",
+					}),
+					h("button", {
+						key: "month", type: "button", className: "kg_chip" + (dayView ? "" : " kg_chip_on"),
+						onClick: function () { setGranularity("month"); }, children: "月视图",
+					}),
+				] }),
 				h("span", { key: "c", style: { color: "var(--kg-text3)", fontSize: "11px" }, children: "共 " + filtered.length + " 项 · 已排期 " + scheduled + " 项 · 按开始日期到完成日期" }),
 				h("span", { key: "lg", className: "kg_tl_legend", children: [
 					h("i", { key: "a", className: "kg_tl_lg kg_tl_lg_bar" }), h("span", { key: "b", children: "区间" }),
@@ -974,10 +1161,10 @@ var css = [
 			] });
 
 			if (filtered.length === 0) {
-				return h("div", { children: [toolbar, h("div", { key: "e", className: "kg_ph", children: "没有符合条件的任务" })] });
+				return h("div", { className: "kg_tl_wrap", children: [toolbar, h("div", { key: "e", className: "kg_ph", children: "没有符合条件的任务" })] });
 			}
 
-			return h("div", { children: [
+			return h("div", { className: "kg_tl_wrap", children: [
 				toolbar,
 				h("div", { key: "tl", className: "kg_tl", children: [
 					head,
@@ -986,6 +1173,199 @@ var css = [
 				scheduled === 0
 					? h("div", { key: "hint", className: "kg_tl_hint", children: "任务还没填开始日期或完成日期，时间线只列出任务名。填好后这里会按时段画出进度。" })
 					: null,
+			] });
+		}
+
+		function MemberCard(p) {
+			var member = p.member;
+			var inputPair = react.useState("");
+			var input = inputPair[0];
+			var setInput = inputPair[1];
+			var aliases = member.gitNames || [];
+
+			/** 别名去空白后交给上层；空串直接忽略，避免产生没有名字的 chip */
+			function addAlias() {
+				var alias = input.trim();
+				if (alias === "") return;
+				setInput("");
+				p.onAddAlias(member.name, alias);
+			}
+
+			return h("div", { className: "kg_member", children: [
+				h("div", { key: "h", className: "kg_member_h", children: [
+					h("span", { key: "n", className: "kg_member_n", children: member.name }),
+					h("span", { key: "c", className: "kg_member_c", children: aliases.length + " 个账号" }),
+					h("button", {
+						key: "d", type: "button", className: "kg_btn kg_btn_ghost kg_btn_danger", disabled: p.busy,
+						title: "删除该成员（别名一并移除）",
+						onClick: function () { p.onRemoveMember(member.name); },
+						children: "删除",
+					}),
+				] }),
+				h("div", { key: "a", className: "kg_member_a", children: aliases.length === 0
+					? [h("span", { key: "empty", className: "kg_member_c", children: "还没有绑定 git 账号" })]
+					: aliases.map(function (alias) {
+						return h("span", { key: "chip-" + alias, className: "kg_alias", children: [
+							h("span", { key: "t", children: alias }),
+							h("button", {
+								key: "x", type: "button", className: "kg_alias_x", title: "移除 " + alias, disabled: p.busy,
+								onClick: function () { p.onRemoveAlias(member.name, alias); },
+								children: "×",
+							}),
+						] });
+					}) }),
+				h("div", { key: "in", className: "kg_member_in", children: [
+					h("input", {
+						key: "i", className: "kg_input kg_input_sm", value: input,
+						placeholder: "添加 git 账号，如 zhangsan",
+						onChange: function (event) { setInput(event.target.value); },
+						onKeyDown: function (event) { if (event.key === "Enter") addAlias(); },
+					}),
+					h("button", {
+						key: "b", type: "button", className: "kg_btn", disabled: p.busy || input.trim() === "",
+						onClick: addAlias, children: "添加",
+					}),
+				] }),
+			] });
+		}
+
+		function PendingAuthor(p) {
+			var author = p.author;
+			var pickPair = react.useState("");
+			var pick = pickPair[0];
+			var setPick = pickPair[1];
+
+			return h("div", { className: "kg_pend", children: [
+				h("span", { key: "n", className: "kg_pend_n", children: author.name }),
+				h("span", { key: "c", className: "kg_pend_c", children: author.commits + " 提交 · " + author.repoCount + " 个仓库" }),
+				h("select", {
+					key: "s", className: "kg_input kg_input_sm", value: pick,
+					onChange: function (event) { setPick(event.target.value); },
+					children: [h("option", { key: "none", value: "", children: "选负责人…" })].concat((p.members || []).map(function (member) {
+						return h("option", { key: member.name, value: member.name, children: member.name });
+					})),
+				}),
+				h("button", {
+					key: "b", type: "button", className: "kg_btn", disabled: p.busy || pick === "",
+					onClick: function () { p.onAssign(author.name, pick); setPick(""); },
+					children: "归到",
+				}),
+			] });
+		}
+
+		function MembersView(p) {
+			var view = p.view;
+			var members = view.members || [];
+			var authors = view.authors || [];
+			var pending = authors.filter(function (author) { return !author.member; });
+			var busyPair = react.useState(false);
+			var busy = busyPair[0];
+			var setBusy = busyPair[1];
+			var errPair = react.useState("");
+			var err = errPair[0];
+			var setErr = errPair[1];
+			var newPair = react.useState("");
+			var newName = newPair[0];
+			var setNewName = newPair[1];
+
+			var aliasCount = members.reduce(function (total, member) {
+				return total + ((member.gitNames || []).length);
+			}, 0);
+
+			/** 写回映射：成功让外层重拉 state，失败只报错、界面继续显示旧值 */
+			function persist(next) {
+				setBusy(true);
+				setErr("");
+				fetchJson(API + "/members", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ members: next }),
+				}).then(function () {
+					if (typeof p.onSaved === "function") p.onSaved();
+				}).catch(function (error) {
+					setErr(String(error && error.message ? error.message : error));
+				}).finally(function () { setBusy(false); });
+			}
+
+			function addAlias(name, alias) {
+				persist(members.map(function (member) {
+					if (member.name !== name) return member;
+					var names = (member.gitNames || []).slice();
+					if (names.indexOf(alias) < 0) names.push(alias);
+					return { name: member.name, gitNames: names };
+				}));
+			}
+
+			function removeAlias(name, alias) {
+				persist(members.map(function (member) {
+					if (member.name !== name) return member;
+					return { name: member.name, gitNames: (member.gitNames || []).filter(function (item) { return item !== alias; }) };
+				}));
+			}
+
+			function removeMember(name) {
+				persist(members.filter(function (member) { return member.name !== name; }));
+			}
+
+			function addMember() {
+				var name = newName.trim();
+				if (name === "") return;
+				if (memberNames(members).indexOf(name) >= 0) {
+					setErr("已经有同名成员：" + name);
+					return;
+				}
+				setNewName("");
+				persist(members.concat([{ name: name, gitNames: [] }]));
+			}
+
+			/** 归属一个作者：先从别人名下摘掉，再挂到目标成员，避免一个别名挂两处 */
+			function assign(author, name) {
+				var next = members.map(function (member) {
+					return { name: member.name, gitNames: (member.gitNames || []).filter(function (item) { return item !== author; }) };
+				});
+				var hit = false;
+				next = next.map(function (member) {
+					if (member.name !== name) return member;
+					hit = true;
+					return { name: member.name, gitNames: member.gitNames.concat([author]) };
+				});
+				if (!hit) next.push({ name: name, gitNames: [author] });
+				persist(next);
+			}
+
+			return h("div", { children: [
+				h("div", { key: "t", className: "kg_toolbar", children: [
+					h("span", { key: "c", style: { color: "var(--kg-text3)", fontSize: "11px" }, children: "负责人 " + members.length + " 人 · 已绑定账号 " + aliasCount + " 个 · 待归属 " + pending.length + " 个" }),
+					h("span", { key: "h", style: { color: "var(--kg-text3)", fontSize: "11px", marginLeft: "auto" }, children: "改动即时保存" }),
+				] }),
+				err ? h("div", { key: "e", className: "kg_err", style: { margin: "0 0 12px" }, children: err }) : null,
+				h("div", { key: "own", className: "kg_sec", children: [
+					h("div", { key: "h", className: "kg_sec_t", children: ["已归属负责人", h("small", { key: "s", children: "点 chip 上的 × 可移除别名" })] }),
+					members.length === 0
+						? h("div", { key: "e", className: "kg_card_s", children: "还没有成员，先新增一个负责人" })
+						: h("div", { key: "g", className: "kg_member_grid", children: members.map(function (member) {
+							return h(MemberCard, {
+								key: member.name, member: member, busy: busy,
+								onAddAlias: addAlias, onRemoveAlias: removeAlias, onRemoveMember: removeMember,
+							});
+						}) }),
+					h("div", { key: "add", className: "kg_member_in", style: { marginTop: "10px" }, children: [
+						h("input", {
+							key: "i", className: "kg_input kg_input_sm", value: newName, placeholder: "新增负责人姓名",
+							onChange: function (event) { setNewName(event.target.value); },
+							onKeyDown: function (event) { if (event.key === "Enter") addMember(); },
+						}),
+						h("button", { key: "b", type: "button", className: "kg_btn", disabled: busy || newName.trim() === "", onClick: addMember, children: "新增成员" }),
+					] }),
+				] }),
+				h("div", { key: "pend", className: "kg_sec", children: [
+					h("div", { key: "h", className: "kg_sec_t", children: ["待归属的提交人", h("small", { key: "s", children: "来自三仓库的 git 作者，尚未对应到负责人" })] }),
+					pending.length === 0
+						? h("div", { key: "e", className: "kg_card_s", children: "出现过的提交人都已归属" })
+						: h("div", { key: "l", children: pending.map(function (author) {
+							return h(PendingAuthor, { key: author.name, author: author, members: members, busy: busy, onAssign: assign });
+						}) }),
+				] }),
 			] });
 		}
 
@@ -1012,7 +1392,7 @@ var css = [
 				h("div", { key: "rp", className: "kg_sec", children: [
 					h("div", { key: "t", className: "kg_sec_t", children: ["仓库", h("small", { key: "s", children: "只读镜像，不改工作副本" })] }),
 					h("div", { key: "g", className: "kg_grid3", children: view.repos.map(function (repo) {
-						return h(RepoCard, { key: repo.key, repo: repo });
+						return h(RepoCard, { key: repo.key, repo: repo, members: view.members });
 					}) }),
 				] }),
 				h("div", { key: "td", className: "kg_sec", children: [
@@ -1021,11 +1401,11 @@ var css = [
 				] }),
 				h("div", { key: "lg", className: "kg_sec", children: [
 					h("div", { key: "t", className: "kg_sec_t", children: ["对账提示", h("small", { key: "s", children: "未开始但有代码提交，建议核对后更新 TODOLIST" })] }),
-					h(LaggingList, { key: "b", reconcile: view.reconcile }),
+					h(LaggingList, { key: "b", reconcile: view.reconcile, members: view.members }),
 				] }),
 				h("div", { key: "ac", className: "kg_sec", children: [
 					h("div", { key: "t", className: "kg_sec_t", children: ["最近活动", h("small", { key: "s", children: "三仓库近期提交" })] }),
-					h(ActivityList, { key: "b", activity: view.activity }),
+					h(ActivityList, { key: "b", activity: view.activity, members: view.members }),
 				] }),
 			] });
 		}
@@ -1037,6 +1417,9 @@ var css = [
 			}
 			if (tab === "timeline") {
 				return h(TimelineView, { view: p.view, onOpenTask: p.onOpenTask });
+			}
+			if (tab === "members") {
+				return h(MembersView, { view: p.view, onSaved: p.onSaved });
 			}
 			if (tab === "gantt") {
 				return h(Placeholder, { title: "甘特图（P2）", desc: "按任务实际区间画条、完成日期画里程碑；计划日期需 TODOLIST 增列后再做计划 vs 实际。" });
@@ -1110,7 +1493,7 @@ var css = [
 			var title = h("div", { key: "t", className: "kg_head", children: [
 				h("div", { key: "l", children: [
 					h("div", { key: "a", className: "kg_title", children: "Gogs 项目进度" }),
-					h("div", { key: "b", className: "kg_proj", children: (view && view.project && view.project.name) || "示例项目 ERP" }),
+					h("div", { key: "b", className: "kg_proj", children: (view && view.project && view.project.name) || "示例项目" }),
 				] }),
 				stage ? h("span", { key: "s", className: "kg_stage", children: "阶段 " + stage.no + " · " + stage.name }) : null,
 				h("div", { key: "sp", className: "kg_spacer" }),
@@ -1141,6 +1524,7 @@ var css = [
 				{ id: "board", label: "任务看板" },
 				{ id: "timeline", label: "时间线" },
 				{ id: "gantt", label: "甘特图" },
+				{ id: "members", label: "成员" },
 			].map(function (item) {
 				return h("button", {
 					key: item.id, type: "button",
@@ -1153,13 +1537,16 @@ var css = [
 			var body = null;
 			if (err) body = h("div", { key: "b", className: "kg_err", children: "加载失败：" + err });
 			else if (!view) body = h("div", { key: "b", className: "kg_loading", children: "正在读取三仓库与 TODOLIST…" });
-			else body = h("div", { key: "b", className: "kg_body", children: h(PanelBody, { tab: tab, view: view, onOpenTask: setSelected }) });
+			else body = h("div", { key: "b", className: "kg_body", children: h(PanelBody, { tab: tab, view: view, onOpenTask: setSelected, onSaved: function () { load(true); } }) });
 
 			var panel = h("div", {
 				className: "kg_panel", role: "dialog", "aria-modal": "true", "aria-label": "Gogs 项目进度",
 				"data-kg-theme": theme,
 				onClick: function (event) { event.stopPropagation(); },
-				children: [title, tabs, body, selected ? h(TaskDrawer, { key: "d", task: selected, onClose: function () { setSelected(null); }, onSaved: function () { load(true); } }) : null],
+				children: [title, tabs, h("div", { key: "main", className: "kg_main", children: [
+					body,
+					selected ? h(TaskDrawer, { key: "d", task: selected, members: view && view.members, onClose: function () { setSelected(null); }, onSaved: function () { load(true); } }) : null,
+				] })],
 			});
 
 			var tree = h("div", { className: "kg_ovl", onClick: p.onClose, children: panel });
@@ -1338,8 +1725,13 @@ var css = [
 		exports.PanelBody = PanelBody;
 		exports.BoardView = BoardView;
 		exports.TaskCard = TaskCard;
+		exports.TaskDrawer = TaskDrawer;
 		// 主题工具导出：仅供验证脚本断言循环顺序与默认值
 		exports.theme = { THEMES: THEMES, loadTheme: loadTheme, nextTheme: nextTheme, themeLabel: themeLabel };
+		// 成员相关导出：仅供验证脚本断言作者映射与成员页渲染
+		exports.authorLabel = authorLabel;
+		exports.MembersView = MembersView;
+		exports.MemberCard = MemberCard;
 		return module.exports;
 	},
 });

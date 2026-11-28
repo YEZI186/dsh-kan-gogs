@@ -24,6 +24,10 @@ const TEXT_EXT = new Set([
 
 const STATS_TTL_MS = 60 * 1000;
 const statsCache = new Map();
+/** 镜像拉取节流：距上次 fetch 不足该时长就复用现有镜像。 */
+const FETCH_TTL_MS = 5 * 60 * 1000;
+/** 每个仓库上次 fetch 的时间戳（进程内，重启后归零会重拉一次）。 */
+const lastFetchAt = new Map();
 
 function highlight(repo) {
 	return repo && repo.key ? repo.key : "unknown";
@@ -69,18 +73,23 @@ export async function ensureMirror(repo, refresh) {
 			await fsp.rm(dir, { recursive: true, force: true }).catch(() => undefined);
 			return { ok: false, dir, error: "镜像克隆失败：" + errorText(error) };
 		}
-		return { ok: true, dir, cloned: true, fetched: false };
+		lastFetchAt.set(repo.key, Date.now());
+		return { ok: true, dir, cloned: true, fetched: true };
 	}
-	if (refresh) {
-		try {
-			await execGit(["--git-dir", dir, "fetch", "--prune", "--quiet", "origin", "+refs/heads/*:refs/heads/*"], { timeout: 120000 });
-			return { ok: true, dir, cloned: false, fetched: true };
-		} catch (error) {
-			// fetch 失败时用旧镜像继续，标 stale
-			return { ok: true, dir, cloned: false, fetched: false, stale: true, error: errorText(error) };
-		}
+	// 只有点「刷新」才拉取会让面板长期看着旧数据：改成按 TTL 自动拉，
+	// 5 分钟内不重复拉，失败也记时间，避免连续重试拖慢打开速度。
+	const last = lastFetchAt.get(repo.key) || 0;
+	const stale = !refresh && Date.now() - last < FETCH_TTL_MS;
+	if (stale) return { ok: true, dir, cloned: false, fetched: false };
+	try {
+		await execGit(["--git-dir", dir, "fetch", "--prune", "--quiet", "origin", "+refs/heads/*:refs/heads/*"], { timeout: 120000 });
+		lastFetchAt.set(repo.key, Date.now());
+		return { ok: true, dir, cloned: false, fetched: true };
+	} catch (error) {
+		lastFetchAt.set(repo.key, Date.now());
+		// fetch 失败时用旧镜像继续，标 stale
+		return { ok: true, dir, cloned: false, fetched: false, stale: true, error: errorText(error) };
 	}
-	return { ok: true, dir, cloned: false, fetched: false };
 }
 
 function errorText(error) {

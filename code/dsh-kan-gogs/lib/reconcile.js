@@ -49,13 +49,64 @@ function keywordsFor(taskName) {
 	return [...words];
 }
 
-function matchCommit(subject, keywords) {
-	const haystack = String(subject || "").toLowerCase();
-	const hits = [];
-	for (const word of keywords) {
-		if (haystack.includes(String(word).toLowerCase())) hits.push(word);
+/** 纯中文串：只有这种片段才适合做字级滑窗，中英混排另行按词处理。 */
+const CJK_ONLY = /^[\u4e00-\u9fa5]+$/;
+
+/**
+ * 中文按固定字宽滑窗切词。
+ *
+ * 中文没有空格，整串当一个关键词会导致「开发需求确定」匹配不到「归入需求确定」。
+ * 3 字窗用于强匹配，2 字窗只做弱提示——2 字太容易误中（「接入」「初始化」）。
+ *
+ * @param text 原始文本
+ * @param size 窗口字数
+ * @returns 去重后的片段
+ */
+function nGrams(text, size) {
+	const out = new Set();
+	for (const chunk of String(text || "").split(/[^\p{L}\p{N}]+/u)) {
+		if (!CJK_ONLY.test(chunk) || chunk.length < size) continue;
+		for (let i = 0; i + size <= chunk.length; i += 1) {
+			const gram = chunk.slice(i, i + size);
+			if (!WEAK_WORDS.has(gram)) out.add(gram);
+		}
 	}
-	return hits;
+	return [...out];
+}
+
+/**
+ * 判定一条提交与任务的匹配强度。
+ *
+ * 强匹配：原词表（整串任务名 + 分词 + 同义词）命中；或 3 字滑窗命中 **两个以上**。
+ * 后者是必要的收紧：单个 3 字片段撞车率仍高（「生产基础设施初始化」对「初始化仓库」
+ * 只共用一个「初始化」，属于误报）。
+ * 弱匹配：只命中单个 3 字片段或 2 字片段——只做提示，不进对账结论。
+ *
+ * @param subject 提交标题
+ * @param keywords 原词表
+ * @param grams3 3 字滑窗
+ * @param grams2 2 字滑窗
+ * @returns {strength: "strong"|"weak"|"none", matched: string[]}
+ */
+function matchCommit(subject, keywords, grams3, grams2) {
+	const haystack = String(subject || "").toLowerCase();
+	const strong = [];
+	for (const word of keywords) {
+		if (haystack.includes(String(word).toLowerCase())) strong.push(word);
+	}
+	if (strong.length > 0) return { strength: "strong", matched: strong };
+
+	const byGram = [];
+	for (const gram of grams3) {
+		if (haystack.includes(gram.toLowerCase())) byGram.push(gram);
+	}
+	if (byGram.length >= 2) return { strength: "strong", matched: byGram };
+
+	const weak = byGram.slice();
+	for (const gram of grams2) {
+		if (haystack.includes(gram.toLowerCase())) weak.push(gram);
+	}
+	return weak.length > 0 ? { strength: "weak", matched: weak } : { strength: "none", matched: [] };
 }
 
 /**
@@ -77,10 +128,14 @@ export function reconcile(todolist, repos, now) {
 		for (const task of stage.tasks) {
 			if (task.example) continue;
 			const keywords = keywordsFor(task.name);
+			const grams3 = nGrams(task.name, 3);
+			const grams2 = nGrams(task.name, 2);
 			const hits = [];
+			const weakHits = [];
 			for (const commit of commits) {
-				const matched = matchCommit(commit.subject, keywords);
-				if (matched.length > 0) hits.push({ ...commit, matched });
+				const result = matchCommit(commit.subject, keywords, grams3, grams2);
+				if (result.strength === "strong") hits.push({ ...commit, matched: result.matched });
+				else if (result.strength === "weak") weakHits.push({ ...commit, matched: result.matched });
 			}
 			const lastAt = hits[0] ? hits[0].at : "";
 			const daysSince = lastAt ? Math.floor((now - Date.parse(lastAt)) / 86400000) : null;
@@ -115,6 +170,18 @@ export function reconcile(todolist, repos, now) {
 					docCount: docHits.length,
 					lastAt,
 					daysSince,
+					keywords,
+					weakCount: weakHits.length,
+					weakCommits: weakHits.slice(0, 5).map((commit) => ({
+						repo: commit.repo,
+						repoLabel: commit.repoLabel,
+						hash: commit.hash,
+						short: String(commit.hash || "").slice(0, 7),
+						at: commit.at,
+						author: commit.author,
+						subject: commit.subject,
+						matched: commit.matched,
+					})),
 					commits: hits.slice(0, 5).map((commit) => ({
 						repo: commit.repo,
 						repoLabel: commit.repoLabel,
@@ -143,3 +210,6 @@ export function reconcile(todolist, repos, now) {
 		consistent: tasks.filter((task) => task.label === "一致"),
 	};
 }
+
+// 匹配实现导出：仅供验证脚本断言双轨判定，业务代码不要直接调用
+export const __match = { nGrams, matchCommit, keywordsFor };
