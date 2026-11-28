@@ -37,7 +37,9 @@ assert.ok(routes.has("/plugins/dsh-kan-gogs/config"));
 assert.ok(routes.has("/plugins/dsh-kan-gogs/task/preview"));
 assert.ok(routes.has("/plugins/dsh-kan-gogs/task/apply"));
 assert.ok(routes.has("/plugins/dsh-kan-gogs/members"));
-assert.equal(routes.size, 7);
+assert.ok(routes.has("/plugins/dsh-kan-gogs/stages"));
+assert.ok(routes.has("/plugins/dsh-kan-gogs/task/commit"));
+assert.equal(routes.size, 9);
 
 function call(path, req) {
 	return new Promise((resolve, reject) => {
@@ -67,6 +69,7 @@ assert.equal(config.status, 200);
 const configBody = JSON.parse(config.body);
 assert.equal(configBody.ok, true);
 assert.equal(configBody.config.repos.length, 3);
+assert.equal(typeof configBody.config.badgeText, "string", "config 应带 badgeText 字段");
 assert.ok(Array.isArray(configBody.config.members), "config 应带 members 字段");
 assert.ok(configBody.config.members.length >= 1, "默认应预置至少一个负责人");
 const firstMember = configBody.config.members[0];
@@ -85,7 +88,36 @@ const membersCross = await call("/plugins/dsh-kan-gogs/members", {
 });
 assert.equal(membersCross.status, 403, "跨源写入必须被拒绝");
 
+const stagesGet = await call("/plugins/dsh-kan-gogs/stages", { method: "GET", url: "/plugins/dsh-kan-gogs/stages", headers: {} });
+assert.equal(stagesGet.status, 405, "stages 只接受 POST");
+
+const stagesCross = await call("/plugins/dsh-kan-gogs/stages", {
+	method: "POST",
+	url: "/plugins/dsh-kan-gogs/stages",
+	headers: { origin: "http://evil.example", host: "127.0.0.1:50322" },
+});
+assert.equal(stagesCross.status, 403, "跨源写入必须被拒绝");
+
+// 缺 stages 数组必须被挡住，否则空请求会把用户的阶段定义覆盖成空
+const stagesEmpty = await call("/plugins/dsh-kan-gogs/stages", {
+	method: "POST",
+	url: "/plugins/dsh-kan-gogs/stages",
+	headers: { host: "127.0.0.1:50322" },
+	body: JSON.stringify({}),
+});
+assert.equal(stagesEmpty.status, 400, "缺少 stages 数组应返回 400");
+
+const commitGet = await call("/plugins/dsh-kan-gogs/task/commit", { method: "GET", url: "/plugins/dsh-kan-gogs/task/commit", headers: {} });
+assert.equal(commitGet.status, 405, "task/commit 只接受 POST");
+
+const commitCross = await call("/plugins/dsh-kan-gogs/task/commit", {
+	method: "POST",
+	url: "/plugins/dsh-kan-gogs/task/commit",
+	headers: { origin: "http://evil.example", host: "127.0.0.1:50322" },
+});
+assert.equal(commitCross.status, 403, "跨源提交必须被拒绝");
+
 for (const dispose of disposers) dispose();
 assert.equal(routes.size, 0, "清理函数应移除全部路由");
 
-console.log("host routes ok：7 条路由注册 / 清理正常，config 掩码生效");
+console.log("host routes ok：9 条路由注册 / 清理正常，config 掩码生效，stages 与 task/commit 校验生效");

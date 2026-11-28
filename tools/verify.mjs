@@ -235,5 +235,115 @@ await check("对账只按强匹配出结论，弱匹配单列", async () => {
 	assert.equal(task.label, "空转", "进行中且无强证据应为空转，而不是一致");
 });
 
+await check("头部徽标文字归一化：去空白、限长、默认为空", async () => {
+	const { normalizeConfig } = await import("../lib/config.js");
+	assert.equal(normalizeConfig({ badgeText: "  一期 ·  需求  " }).badgeText, "一期 · 需求", "多余空白应压缩并去首尾");
+	assert.equal(normalizeConfig({}).badgeText, "", "未设置时默认为空，表示不显示徽标");
+	assert.equal(normalizeConfig({ badgeText: "x".repeat(200) }).badgeText.length, 80, "超长应截断到 80 字");
+});
+
+await check("阶段状态按绑定任务自动推进，手动覆盖优先", async () => {
+	const { buildStageView, normalizeStages, pickActiveStage, pickActiveStages } = await import("../lib/stages.js");
+	const tasksByStage = {
+		"一、需求": [
+			{ name: "a", status: "已完成" },
+			{ name: "b", status: "已完成" },
+		],
+		"二、设计": [
+			{ name: "c", status: "已完成" },
+			{ name: "d", status: "未开始" },
+		],
+		"三、环境": [
+			{ name: "e", status: "未开始" },
+		],
+	};
+
+	const stages = normalizeStages([
+		{ name: "需求确定", todolist: ["一、需求"] },
+		{ name: "方案与设计", todolist: ["二、设计", "三、环境"] },
+		{ name: "收尾", todolist: [] },
+		{ name: "人工指定", todolist: ["三、环境"], manualStatus: "已完成" },
+	]);
+	assert.equal(stages.length, 4, "阶段应全部保留");
+	assert.equal(stages[0].no, 1, "序号应按顺序重排");
+
+	const views = buildStageView(stages, tasksByStage);
+	// 全部完成 → 已完成
+	assert.equal(views[0].status, "已完成", "绑定的任务全完成时阶段应已完成");
+	assert.equal(views[0].stats.done, 2, "已完成任务数应正确");
+	// 多绑 + 部分完成 → 进行中
+	assert.equal(views[1].status, "进行中", "跨两个分组时应合并统计");
+	assert.equal(views[1].stats.total, 3, "多绑时任务总数应为 3");
+	assert.equal(views[1].stats.done, 1, "多绑时已完成应为 1");
+	// 无绑定 → 未开始
+	assert.equal(views[2].status, "未开始", "没有绑定任务时阶段应为未开始");
+	// 手动覆盖优先于自动
+	assert.equal(views[3].status, "已完成", "手动指定应覆盖自动计算");
+	assert.equal(views[3].manual, true, "手动项应被标记");
+
+	// 当前阶段取第一个进行中的
+	assert.equal(pickActiveStage(views).name, "方案与设计", "应选中第一个进行中的阶段");
+
+	// 分期并行推进时徽标要列出全部，不能只报第一个
+	const richTasks = Object.assign({}, tasksByStage, { "四、开发": [{ name: "f", status: "进行中" }] });
+	const multi = buildStageView(
+		normalizeStages([
+			{ name: "甲", todolist: ["二、设计"] },
+			{ name: "乙", todolist: ["四、开发"] },
+			{ name: "丙", todolist: ["一、需求"] },
+		]),
+		richTasks,
+		["一、需求", "二、设计", "三、环境", "四、开发"],
+	);
+	assert.deepEqual(pickActiveStages(multi).map((s) => s.name), ["甲", "乙"], "应返回全部进行中的分期");
+	assert.equal(pickActiveStage(multi).name, "甲", "兼容接口仍返回第一个");
+
+	// 全部完成后回退到最后一个已完成的分期
+	const allDone = buildStageView(
+		normalizeStages([{ name: "甲", todolist: ["一、需求"] }, { name: "乙", todolist: ["三、环境"], manualStatus: "已完成" }]),
+		tasksByStage,
+		["一、需求", "二、设计", "三、环境"],
+	);
+	assert.deepEqual(pickActiveStages(allDone).map((s) => s.name), ["乙"], "没有进行中时取最后一个已完成的分期");
+
+	// 绑定失效要能识别
+	const broken = buildStageView(normalizeStages([{ name: "失效", todolist: ["已删除的阶段"] }]), tasksByStage, ["一、需求", "二、设计", "三、环境"]);
+	assert.deepEqual(broken[0].missing, ["已删除的阶段"], "找不到的分组应进 missing");
+
+	// 只有示例任务的分组（过滤后无任务）仍然是有效绑定，不能报失效
+	const emptyStage = buildStageView(
+		normalizeStages([{ name: "测试", todolist: ["五、测试"] }]),
+		tasksByStage,
+		["一、需求", "二、设计", "三、环境", "五、测试"],
+	);
+	assert.deepEqual(emptyStage[0].missing, [], "标题存在但没有任务的阶段不应报绑定失效");
+	assert.equal(emptyStage[0].stats.total, 0, "空阶段任务数为 0");
+	assert.equal(emptyStage[0].status, "未开始", "空阶段状态为未开始");
+});
+
+await check("同一 TODOLIST 阶段不能被两个阶段重复绑定", async () => {
+	const { normalizeStages } = await import("../lib/stages.js");
+	const stages = normalizeStages([
+		{ name: "甲", todolist: ["一、需求"] },
+		{ name: "乙", todolist: ["一、需求", "二、设计"] },
+	]);
+	assert.deepEqual(stages[0].todolist, ["一、需求"], "先出现的保留绑定");
+	assert.deepEqual(stages[1].todolist, ["二、设计"], "后出现的重复绑定应被剔除");
+});
+
+await check("阶段定义归一化：去空名、去重、非法状态回落为空", async () => {
+	const { normalizeStages } = await import("../lib/stages.js");
+	const stages = normalizeStages([
+		{ name: "  ", todolist: [] },
+		{ name: "甲", todolist: ["一、需求", "一、需求"], manualStatus: "瞎写" },
+		{ name: "甲", todolist: [] },
+		{ name: "丙", todolist: ["", null] },
+	]);
+	assert.equal(stages.length, 2, "空名与重名都要丢掉");
+	assert.deepEqual(stages[0].todolist, ["一、需求"], "重复绑定去重");
+	assert.equal(stages[0].manualStatus, "", "非法状态回落为空，走自动");
+	assert.deepEqual(stages[1].todolist, [], "空字符串绑定应被剔除");
+});
+
 console.log("\n" + (failed === 0 ? "全部通过" : "失败 " + failed + " 项") + "：pass=" + passed + " fail=" + failed + "\n");
 if (failed > 0) process.exitCode = 1;
