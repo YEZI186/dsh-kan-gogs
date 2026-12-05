@@ -339,6 +339,12 @@ walk(expanded, (node) => expandedClasses.push(node.props && node.props.className
 assert.equal(expandedClasses.filter((name) => name === "kg_srow").length, 2, "展开后每个子任务一行");
 const rows = [];
 walk(expanded, (node) => { if (node.props && node.props.className === "kg_srow") rows.push(node); });
+const rowTags = [];
+walk(rows[0], (node) => { if (node.props && node.props.className === "kg_tag") rowTags.push(node.props.children); });
+assert.ok(rowTags.includes("已完成"), "子任务行应直接写出状态文字，而不是只有色点");
+walk(rows[1], (node) => { if (node.props && node.props.className === "kg_tag") rowTags.push(node.props.children); });
+assert.ok(rowTags.includes("进行中"), "不同状态的子任务各带自己的徽章");
+
 rows[1].props.onClick();
 assert.equal(subTasks.length, 1, "点子任务应打开原抽屉");
 assert.equal(subTasks[0].name, "甲二", "传出的应是该子任务本身");
