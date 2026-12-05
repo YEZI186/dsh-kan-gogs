@@ -23,6 +23,7 @@ DeepSeek Harness 的持久插件：只读跟踪 Gogs 上的 ERP 三仓库（`erp
 2. **显式跟踪分支**：`erp-server` / `erp-web` 的真实开发在 `develop/ERP-270111`，`main` 只是空骨架；只读默认分支会得出错误结论。
 3. **零 token 可跑**：Gogs 匿名 `git clone` 可用；API 的 commits/issues 需要 token，P0 不依赖。
 4. **默认只读，编辑需确认**：统计与对账不写仓库；任务编辑在 diff 预览确认后只改 `TODOLIST.md` 单文件，不自动 `git commit`。
+5. **代码行数只算源码**：统计跳过 Markdown、测试样例、`poc/` 与 `docs/` 目录，文件数仍按仓库全部文件算。
 
 ## 安装
 

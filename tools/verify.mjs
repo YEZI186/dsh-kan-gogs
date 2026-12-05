@@ -308,6 +308,22 @@ await check("三仓库镜像可采集（首次会 clone，慢）", async () => {
 	}
 }, 180000);
 
+await check("代码行数只算源码：排除 md、测试与样例目录", async () => {
+	const { countsTowardLoc } = await import("../lib/git.js");
+	// 计入的行
+	assert.equal(countsTowardLoc("src/main/java/demo/OrderService.java"), true, "业务源码应计入");
+	assert.equal(countsTowardLoc("src/api/session.ts"), true, "前端源码应计入");
+	// 不计入
+	assert.equal(countsTowardLoc("README.md"), false, "Markdown 不计入");
+	assert.equal(countsTowardLoc("docs/guide.xml"), false, "docs 目录不计入");
+	assert.equal(countsTowardLoc("erp-boot/src/test/java/demo/OrderServiceTest.java"), false, "测试目录不计入");
+	assert.equal(countsTowardLoc("src/components/AppTabs.spec.ts"), false, "spec 后缀不计入");
+	assert.equal(countsTowardLoc("poc/README.md"), false, "POC 目录不计入");
+	assert.equal(countsTowardLoc("assets/logo.png"), false, "非文本扩展名不计入");
+	// 名字里带 test 但不是测试目录的照算（如 TestController 放在 main 下）
+	assert.equal(countsTowardLoc("src/main/java/demo/TestController.java"), true, "main 下的业务类不受影响");
+});
+
 await check("对账匹配分强度：整串/同义词/多片段为强，单片段为弱", async () => {
 	const { nGrams, matchCommit, keywordsFor } = (await import("../lib/reconcile.js")).__match;
 	const judge = (name, subject) => matchCommit(subject, keywordsFor(name), nGrams(name, 3), nGrams(name, 2));
