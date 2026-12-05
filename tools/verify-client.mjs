@@ -227,6 +227,30 @@ walk(drawerTree, (node) => {
 assert.equal(drawerBody.length, 1, "抽屉正文应只有一个");
 assert.ok(Array.isArray(drawerBody[0].props.children) && drawerBody[0].props.children.length > 0, "抽屉正文不能为空");
 
+// 拆分推进的父任务要在抽屉里看得到同工作线提交
+const siblingDrawer = mod.TaskDrawer({
+	task: {
+		...drawerTask,
+		name: "同线证据用例",
+		evidence: {
+			...drawerTask.evidence,
+			sibling: {
+				section: "4.1 平台底座（刘颖）",
+				count: 1,
+				lastAt: "2026-12-04T10:00:00+08:00",
+				tasks: ["前端菜单与权限管理页"],
+				commits: [{ repo: "web", repoLabel: "erp-web", hash: "aaaa1111", short: "aaaa1111", at: "2026-12-04T10:00:00+08:00", author: "liuying", subject: "feat: 前端菜单与权限管理页完成" }],
+			},
+		},
+	},
+	onClose: () => {},
+	onSaved: () => {},
+});
+const siblingHints = [];
+walk(siblingDrawer, (node) => { if (node.props && node.props.className === "kg_hint") siblingHints.push(String(node.props.children)); });
+assert.ok(siblingHints.some((text) => text.indexOf("同工作线") >= 0), "抽屉应列出同工作线提交");
+assert.equal(siblingHints.some((text) => text.indexOf("前端菜单与权限管理页") >= 0), true, "同线提示应点名来源任务");
+
 console.log("详情抽屉内容 ok：头部与正文节点都在");
 
 // ── 主题三态开关 ────────────────────────────────────────────────────────────

@@ -186,6 +186,79 @@ await check("进行中且 14 天无提交 → 空转", () => {
 	assert.equal(task.label, "空转");
 });
 
+// 拆分推进：任务自身没有命中，但同工作线在推进时不应判空转
+const SIBLING_SAMPLE = `## 四、开发
+
+### 4.1 平台底座（刘颖）
+
+| 任务 | 负责人 | 状态 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- |
+| 项目工程骨架搭建 | 刘颖 | 进行中 | | 由子项推进 |
+| 前端菜单与权限管理页 | 刘颖 | 已完成 | 2026-12-05 | |
+
+### 4.2 全媒体运营（陈玺缘）
+
+| 任务 | 负责人 | 状态 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- |
+| 账号台账 | 陈玺缘 | 进行中 | | |
+`;
+
+const siblingRepos = [{
+	key: "web", label: "erp-web", recentCommits: [
+		{ hash: "aaaa1111", at: "2026-12-04T10:00:00+08:00", author: "liuying", subject: "feat: 前端菜单与权限管理页完成" },
+	],
+}];
+
+await check("同工作线有近期代码 → 拆分推进", () => {
+	const result = reconcile(parseTodolist(SIBLING_SAMPLE, "x.md"), siblingRepos, Date.parse("2026-12-05T00:00:00+08:00"));
+	const task = result.tasks.find((item) => item.name === "项目工程骨架搭建");
+	assert.equal(task.label, "拆分推进");
+	assert.ok(task.evidence.sibling && task.evidence.sibling.count === 1, "应带同工作线证据");
+	assert.deepEqual(task.evidence.sibling.tasks, ["前端菜单与权限管理页"]);
+});
+
+await check("同工作线无近期代码仍判空转", () => {
+	const result = reconcile(parseTodolist(SIBLING_SAMPLE, "x.md"), [], Date.parse("2026-12-05T00:00:00+08:00"));
+	const task = result.tasks.find((item) => item.name === "项目工程骨架搭建");
+	assert.equal(task.label, "空转");
+	assert.equal(task.evidence.sibling && task.evidence.sibling.count, 0);
+});
+
+await check("没有工作线的任务不享受拆分推进", () => {
+	const text = SIBLING_SAMPLE.replace("### 4.2 全媒体运营（陈玺缘）", "## 四、其他");
+	const result = reconcile(parseTodolist(text, "x.md"), siblingRepos, Date.parse("2026-12-05T00:00:00+08:00"));
+	const task = result.tasks.find((item) => item.name === "账号台账");
+	assert.equal(task.section, "");
+	assert.equal(task.label, "空转", "无工作线时仍按自身证据判定");
+	assert.equal(task.evidence.sibling, null);
+});
+
+await check("同线提交超过 14 天不算拆分推进", () => {
+	const old = [{ key: "web", label: "erp-web", recentCommits: [
+		{ hash: "bbbb2222", at: "2026-11-01T10:00:00+08:00", author: "liuying", subject: "feat: 前端菜单与权限管理页" },
+	] }];
+	const result = reconcile(parseTodolist(SIBLING_SAMPLE, "x.md"), old, Date.parse("2026-12-05T00:00:00+08:00"));
+	const task = result.tasks.find((item) => item.name === "项目工程骨架搭建");
+	assert.equal(task.label, "空转");
+});
+
+await check("页面类同义词命中真实提交写法", () => {
+	const sample = `## 二、设计
+
+| 任务 | 负责人 | 状态 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- |
+| 角色管理页 | 刘颖 | 已完成 | 2026-12-01 | |
+| 配置管理页 | 刘颖 | 已完成 | 2026-12-01 | |
+`;
+	const repos = [{ key: "web", label: "erp-web", recentCommits: [
+		{ hash: "cccc3333", at: "2026-12-01T10:00:00+08:00", author: "liuying", subject: "refactor: 抽取角色与字典启停流程" },
+		{ hash: "dddd4444", at: "2026-12-01T11:00:00+08:00", author: "liuying", subject: "refactor: 配置与字典列表接入列表套件" },
+	] }];
+	const result = reconcile(parseTodolist(sample, "x.md"), repos, Date.parse("2026-12-05T00:00:00+08:00"));
+	assert.equal(result.tasks.find((item) => item.name === "角色管理页").label, "一致");
+	assert.equal(result.tasks.find((item) => item.name === "配置管理页").label, "一致");
+});
+
 console.log("\n[4] 配置");
 
 await check("默认配置含三仓库与真实分支", async () => {
