@@ -85,6 +85,56 @@ await check("行号可用于后续写回定位", () => {
 	assert.equal(SAMPLE.split(/\r?\n/)[task.line - 1].includes("项目工程骨架搭建"), true);
 });
 
+// 工作线归组：三级标题是阶段内的工作线，看板要靠它把子任务合并到主卡片
+const SECTION_SAMPLE = `## 四、开发
+
+### 4.1 平台底座（刘颖）
+
+| 任务 | 负责人 | 状态 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- |
+| 代码仓库创建 | 刘颖 | 已完成 | 2026-11-16 | |
+| 工程骨架 | 刘颖 | 进行中 | | |
+
+### 4.2 项目申报（龚奥）
+
+| 任务 | 负责人 | 状态 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- |
+| 公司主体与总览 | 龚奥 | 未开始 | | |
+
+#### 四级标题不参与归组
+
+| 任务 | 负责人 | 状态 | 完成日期 | 说明 |
+| --- | --- | --- | --- | --- |
+| 批次补充 | 龚奥 | 未开始 | | |
+`;
+
+await check("三级标题作为工作线挂在任务上", () => {
+	const result = parseTodolist(SECTION_SAMPLE, "x.md");
+	const tasks = result.stages[0].tasks;
+	assert.equal(tasks.length, 4);
+	assert.equal(tasks[0].section, "4.1 平台底座（刘颖）");
+	assert.equal(tasks[2].section, "4.2 项目申报（龚奥）");
+});
+
+await check("四级标题不改变工作线归属", () => {
+	const result = parseTodolist(SECTION_SAMPLE, "x.md");
+	const task = result.stages[0].tasks.find((item) => item.name === "批次补充");
+	assert.equal(task.section, "4.2 项目申报（龚奥）");
+});
+
+await check("切换阶段时工作线清空", () => {
+	const text = SECTION_SAMPLE + "\n## 五、测试\n\n| 任务 | 负责人 | 状态 | 完成日期 | 说明 |\n| --- | --- | --- | --- | --- |\n| 回归测试 | 刘颖 | 未开始 | | |\n";
+	const result = parseTodolist(text, "x.md");
+	const task = result.stages[1].tasks.find((item) => item.name === "回归测试");
+	assert.equal(task.section, "");
+});
+
+await check("对账输出带工作线字段", () => {
+	const result = reconcile(parseTodolist(SECTION_SAMPLE, "x.md"), [], Date.parse("2026-11-27T00:00:00+08:00"));
+	const task = result.tasks.find((item) => item.name === "工程骨架");
+	assert.equal(task.section, "4.1 平台底座（刘颖）");
+});
+
 await check("加粗状态归一", () => {
 	assert.equal(normalizeStatus("**进行中**"), "进行中");
 	assert.equal(normalizeStatus("已完成（待确认）"), "已完成");

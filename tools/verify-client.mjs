@@ -287,3 +287,80 @@ assert.equal(emptyClasses.filter((name) => name === "kg_member").length, 0, "没
 assert.ok(emptyClasses.includes("kg_card_s"), "空态应有提示文案");
 
 console.log("成员映射 ok：作者归属、成员卡与待归属分区都正常");
+
+// ── 开发视图：三人三列 + 子任务合并主卡片 ────────────────────────────────────
+assert.equal(typeof mod.groupDev, "function", "没有导出 groupDev");
+assert.equal(typeof mod.MasterCard, "function", "没有导出 MasterCard");
+
+const devMembers = [{ name: "张三" }, { name: "李四" }, { name: "王五" }];
+const devTasks = [
+	{ stage: "四、开发", section: "4.1 平台底座（张三）", name: "甲一", owner: "张三", status: "已完成", line: 1, label: "一致", evidence: { count: 2 } },
+	{ stage: "四、开发", section: "4.1 平台底座（张三）", name: "甲二", owner: "张三", status: "进行中", line: 2, label: "一致", evidence: { count: 0 } },
+	{ stage: "四、开发", section: "4.2 项目申报（李四）", name: "乙一", owner: "李四", status: "未开始", line: 3, label: "无证据", evidence: { count: 0 } },
+	{ stage: "四、开发", section: "", name: "丙一", owner: "王五", status: "未开始", line: 4, label: "无证据", evidence: { count: 0 } },
+	{ stage: "四、开发", section: "4.2 项目申报（李四）", name: "无处安放", owner: "", status: "未开始", line: 5, label: "无证据", evidence: { count: 0 } },
+];
+const devColumns = mod.groupDev(devTasks, devMembers);
+assert.equal(devColumns.length, 4, "三人三列，另加一个「未分配」列");
+assert.deepEqual(devColumns.slice(0, 3).map((column) => column.title), ["张三", "李四", "王五"], "列顺序跟随成员表");
+assert.equal(devColumns[3].title, "未分配", "负责人缺失的任务进未分配列");
+assert.equal(devColumns[0].groups.length, 1, "同一工作线的子任务合并成一张主卡");
+assert.equal(devColumns[0].groups[0].tasks.length, 2, "主卡内是两个子任务");
+assert.equal(devColumns[0].groups[0].tasks.filter((task) => task.status === "已完成").length, 1, "主卡能算出完成数");
+assert.equal(devColumns[2].groups[0].title, "本阶段其他", "没有工作线的任务归入本阶段其他");
+assert.equal(devColumns[3].groups[0].tasks[0].owner, "", "未分配列里的任务保留原始负责人空值");
+
+// 空成员表时不能吞掉任务
+const noMemberColumns = mod.groupDev(devTasks, []);
+assert.equal(noMemberColumns.length, 1, "没有成员配置时只剩未分配列");
+assert.equal(noMemberColumns[0].tasks.length, devTasks.length, "一个任务都不能丢");
+
+// 主卡片渲染：折叠时不渲染子任务行，展开时每个子任务一行
+const openGroup = { title: "4.1 平台底座（张三）", tasks: devColumns[0].groups[0].tasks };
+const toggles = [];
+const collapsed = mod.MasterCard({ group: openGroup, open: false, onToggle: () => toggles.push("t"), onOpen: () => {} });
+const collapsedClasses = [];
+walk(collapsed, (node) => collapsedClasses.push(node.props && node.props.className));
+assert.ok(collapsedClasses.includes("kg_card3_h"), "主卡片应有卡头");
+assert.ok(!collapsedClasses.includes("kg_sub"), "折叠时不渲染子任务区");
+assert.ok(collapsedClasses.includes("kg_bar_i"), "主卡片应有完成度进度条");
+
+const head = [];
+walk(collapsed, (node) => { if (node.props && node.props.className === "kg_card3_h") head.push(node); });
+assert.equal(head.length, 1, "卡头只有一个");
+assert.equal(head[0].props["aria-expanded"], "false", "折叠态 aria-expanded 为 false");
+head[0].props.onClick();
+assert.deepEqual(toggles, ["t"], "点卡头触发展开开关");
+
+const subTasks = [];
+const expanded = mod.MasterCard({ group: openGroup, open: true, onToggle: () => {}, onOpen: (task) => subTasks.push(task) });
+const expandedClasses = [];
+walk(expanded, (node) => expandedClasses.push(node.props && node.props.className));
+assert.equal(expandedClasses.filter((name) => name === "kg_srow").length, 2, "展开后每个子任务一行");
+const rows = [];
+walk(expanded, (node) => { if (node.props && node.props.className === "kg_srow") rows.push(node); });
+rows[1].props.onClick();
+assert.equal(subTasks.length, 1, "点子任务应打开原抽屉");
+assert.equal(subTasks[0].name, "甲二", "传出的应是该子任务本身");
+
+// 看板入口：开发阶段存在时给 chip，不存在时不给
+const devView = {
+	reconcile: { tasks: devTasks, summary: { 滞后: 0 } },
+	project: { todolist: { stages: [{ title: "四、开发", key: "开发" }, { title: "五、测试", key: "测试" }] } },
+	members: devMembers,
+};
+const devBoard = mod.PanelBody({ tab: "board", view: devView, onOpenTask: () => {} });
+const devChips = [];
+walk(devBoard, (node) => { if (node.props && node.props.className === "kg_chip") devChips.push(node); });
+assert.ok(devChips.some((node) => String(node.props.children).indexOf("开发") >= 0), "看板工具条应有开发筛选");
+
+const noDevBoard = mod.PanelBody({ tab: "board", view: { ...devView, project: { todolist: { stages: [{ title: "五、测试", key: "测试" }] } } }, onOpenTask: () => {} });
+const noDevChips = [];
+walk(noDevBoard, (node) => { if (node.props && node.props.className === "kg_chip") noDevChips.push(node); });
+assert.ok(!noDevChips.some((node) => String(node.props.children).indexOf("开发") >= 0), "没有开发阶段时不应出现空壳入口");
+
+assert.ok(mod.styles.includes(".kg_board3{"), "缺少三列布局样式");
+assert.ok(mod.styles.includes(".kg_card3{"), "缺少主卡片样式");
+assert.ok(mod.styles.includes(".kg_bar_i{"), "缺少进度条样式");
+
+console.log("开发视图 ok：三人三列、工作线合并与子任务抽屉链路都正常");
